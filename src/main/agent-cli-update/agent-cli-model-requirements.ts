@@ -17,7 +17,7 @@ const LIST_URL =
   'https://raw.githubusercontent.com/stablyai/orca/model-catalog/src/main/agent-cli-update/agent-cli-model-requirements.json'
 const LIST_TIMEOUT_MS = 10_000
 const LIST_MAX_BYTES = 2 * 1024 * 1024
-const ON_DEMAND_TTL_MS = 5 * 60_000
+const ON_DEMAND_TTL_MS = 60_000
 
 const EFFORTS = ['low', 'medium', 'high', 'xhigh', 'max'] as const
 const versionSchema = lazyZodSchema(() => z.string().regex(/^\d+\.\d+\.\d+$/))
@@ -61,6 +61,8 @@ function parseList(value: unknown): AgentCliModelRequirementList {
 
 const BUNDLED_LIST = parseList(bundled)
 let lastInvalidatedSignature = JSON.stringify(BUNDLED_LIST)
+// What the last change to the list brought, for listings made before it.
+let gained: { ids: ReadonlySet<string>; at: number } = { ids: new Set(), at: 0 }
 async function fetchList(): Promise<AgentCliModelRequirementList> {
   const response = await getMainHttpClient().fetch(LIST_URL, {
     credentials: 'omit',
@@ -71,7 +73,13 @@ async function fetchList(): Promise<AgentCliModelRequirementList> {
     await response.body?.cancel().catch(() => undefined)
     throw new Error(`model list lookup failed (${response.status})`)
   }
-  return parseList(await readFetchResponseJsonWithinLimit(response, LIST_MAX_BYTES))
+  const list = parseList(await readFetchResponseJsonWithinLimit(response, LIST_MAX_BYTES))
+  const before = new Set(knownModelRequirements().models.map(({ id }) => id))
+  const ids = list.models.map(({ id }) => id).filter((id) => !before.has(id))
+  if (ids.length > 0) {
+    gained = { ids: new Set(ids), at: Date.now() }
+  }
+  return list
 }
 
 const readPublishedList = createAgentCliCachedLookup('model list', fetchList)
@@ -79,6 +87,21 @@ const readPublishedList = createAgentCliCachedLookup('model list', fetchList)
 /** The list as last read, without asking for it. */
 export const knownModelRequirements = (): AgentCliModelRequirementList =>
   readPublishedList.last() ?? BUNDLED_LIST
+
+/** Reads the list again when it is a minute old, for whoever asks next; nothing waits on it. */
+export function refreshModelRequirementsInBackground(): void {
+  void readPublishedList({ onDemandTtlMs: ON_DEMAND_TTL_MS })
+}
+
+/** When the list last gained models of `agent` that `listed` lacks, or null. */
+export function modelsGainedAt(agent: string, listed: ReadonlySet<string>): number | null {
+  const { ids, at } = gained
+  return knownModelRequirements().models.some(
+    (row) => row.agent === agent && ids.has(row.id) && !listed.has(row.id)
+  )
+    ? at
+    : null
+}
 
 /** The published list, else the one this build shipped with. */
 async function currentList(): Promise<AgentCliModelRequirementList> {

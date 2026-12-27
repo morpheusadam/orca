@@ -3,6 +3,8 @@ import type {
   AgentModelCatalogServiceDeps
 } from './agent-model-catalog-service-contract'
 import type { AgentModelCatalogReadOperation } from './agent-model-catalog-operation'
+import { createGainedModelRelist } from './agent-model-catalog-gained-models'
+import type { AgentModelCatalogBinding } from './agent-model-catalog-snapshot'
 import { agentModelCatalogReadRecords } from './agent-model-catalog-read-scope'
 import { usesModelSpecificAcpEfforts } from '../../../shared/agent-session/options/model-catalog/agent-model-catalog-ownership'
 import type {
@@ -16,8 +18,10 @@ export function createAgentModelCatalogLookup(
   deps: AgentModelCatalogServiceDeps,
   refreshes: ReturnType<typeof createAgentModelCatalogRefreshes>,
   requestKey: (params: AgentModelCatalogReadParams) => string,
-  capture: (params: AgentModelCatalogReadParams) => string
+  capture: (params: AgentModelCatalogReadParams) => string,
+  binding: (params: AgentModelCatalogReadParams) => AgentModelCatalogBinding | undefined
 ) {
+  const gainedModels = createGainedModelRelist(deps.store)
   const launchFor = (
     params: AgentModelCatalogReadParams
   ): { key: string; launch: AgentModelCatalogLaunch } | undefined => {
@@ -53,8 +57,9 @@ export function createAgentModelCatalogLookup(
       if (!found) {
         return undefined
       }
+      const gained = !found.launch.passive && !params.legacy && gainedModels(binding(params))
       const refresh = refreshes.join(found.key, found.launch)
-      if (params.relist && !params.savedOnly) {
+      if ((params.relist || gained) && !params.savedOnly) {
         refresh.relist()
       }
       refresh.hold(operation)

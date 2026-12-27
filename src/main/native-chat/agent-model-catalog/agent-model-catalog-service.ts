@@ -62,7 +62,6 @@ export function createAgentModelCatalogService(
     requestKey,
     tasks
   })
-  const lookup = createAgentModelCatalogLookup(deps, refreshes, requestKey, capture)
   const retireContext = (workspaceId?: string, sources = true): void => {
     if (sources) {
       live.retireContext(workspaceId)
@@ -76,6 +75,7 @@ export function createAgentModelCatalogService(
   )
   const memoryBinding = (params: AgentModelCatalogReadParams) =>
     agentModelCatalogMemoryBinding(deps, params, bindings, capture)
+  const lookup = createAgentModelCatalogLookup(deps, refreshes, requestKey, capture, memoryBinding)
   // In progress while a refresh this read would join still runs.
   const snapshot = createAgentModelCatalogSnapshot(
     deps,

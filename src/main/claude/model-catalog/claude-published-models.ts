@@ -18,6 +18,8 @@ import { listedModels } from '../structured/launch/claude-structured-model-catal
 import { noteAddedModel } from '../../telemetry/added-model-first-use'
 import { wireClaudeModels } from '../structured/launch/claude-structured-catalog-listing'
 
+export { modelsGainedAt } from '../../agent-cli-update/agent-cli-model-requirements'
+
 /** What one listing proved about its own login; saved with that listing and never copied off it. */
 export type PersonalClaudeLogin = { cliVersion?: string; ownProgram?: true; disabled?: string[] }
 /** Whether the listing ran the person's own install rather than Orca's copy. */
